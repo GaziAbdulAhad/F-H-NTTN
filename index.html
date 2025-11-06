@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NTTN লিংক ডেটা ম্যানেজমেন্ট</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+    <style>
+        /* ফন্ট সেটআপ */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+Bengali:wght@400;500;700&display=swap');
+        body {
+            font-family: 'Noto Sans Bengali', 'Inter', sans-serif;
+            transition: background-color 0.3s, color 0.3s;
+        }
+        /* বেস থিম: লাইট মোড */
+        body {
+            background-color: #f7f9fb; 
+            color: #1f2937; /* Gray-800 */
+        }
+        /* ডার্ক থিম */
+        .dark body {
+            background-color: #111827; /* Gray-900 */
+            color: #f3f4f6; /* Gray-100 */
+        }
+
+        .container-shadow {
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+        }
+        /* কাস্টম স্টাইল: টেবিল কনটেইনারের মধ্যে হরাইজন্টাল স্ক্রল নিশ্চিত করা */
+        .data-table-container {
+            max-height: 70vh;
+            overflow: auto;
+        }
+        /* sticky কলামগুলোর জন্য background-color নিশ্চিত করা */
+        .sticky-col {
+            position: sticky;
+            z-index: 20; /* উচ্চ z-index নিশ্চিত করা */
+            transition: background-color 0.3s;
+        }
+        .sticky-left {
+            left: 0;
+            border-right: 1px solid #e5e7eb;
+            background-color: white; /* লাইট মোড */
+        }
+        .dark .sticky-left {
+            background-color: #1f2937; /* ডার্ক মোড */
+            border-right-color: #374151; /* ডার্ক মোড বর্ডার */
+        }
+        .sticky-right {
+            right: 0;
+            border-left: 1px solid #e5e7eb;
+            background-color: white; /* লাইট মোড */
+        }
+        .dark .sticky-right {
+            background-color: #1f2937; /* ডার্ক মোড */
+            border-left-color: #374151; /* ডার্ক মোড বর্ডার */
+        }
+        .data-table-container thead th {
+            z-index: 30; /* টেবিল হেডার sticky কলামের উপরে নিশ্চিত করা */
+        }
+
+        /* স্ক্রলবার স্টাইলিং (ঐচ্ছিক) */
+        .data-table-container::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        .data-table-container::-webkit-scrollbar-thumb {
+            background-color: #9ca3af; /* Gray-400 */
+            border-radius: 10px;
+        }
+        .data-table-container::-webkit-scrollbar-track {
+            background: #e5e7eb; /* Gray-200 */
+        }
+        .dark .data-table-container::-webkit-scrollbar-thumb {
+            background-color: #4b5563; /* Gray-600 */
+        }
+        .dark .data-table-container::-webkit-scrollbar-track {
+            background: #374151; /* Gray-700 */
+        }
+        /* ফর্মের ইনপুট ফোকাস স্টাইল */
+        input:focus, textarea:focus, select:focus {
+            border-color: #3b82f6 !important;
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.5) !important;
+        }
+        /* মোডাল ব্যাকড্রপ */
+        .modal-backdrop {
+            background-color: rgba(0, 0, 0, 0.6);
+        }
+    </style>
+</head>
+<body class="p-4 sm:p-8 dark:bg-gray-900 dark:text-gray-100">
+
+    <div id="loading-spinner" class="fixed inset-0 bg-white dark:bg-gray-900 bg-opacity-75 dark:bg-opacity-75 flex items-center justify-center z-50">
+        <div class="animate-spin rounded-full h-16 w-16 border-t-2 border-b-2 border-blue-500"></div>
+        <p class="ml-4 text-lg text-blue-500">ডেটা লোড হচ্ছে...</p>
+    </div>
+
+    <div class="max-w-7xl mx-auto">
+        <header class="mb-8 flex justify-between items-center border-b pb-2 border-gray-200 dark:border-gray-700">
+            <h1 class="text-3xl font-bold text-gray-800 dark:text-gray-100">NTTN লিংক ম্যানেজমেন্ট ড্যাশবোর্ড</h1>
+            <button id="theme-toggle" class="p-2 rounded-full bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-yellow-400 hover:ring-2 hover:ring-blue-500 transition duration-200" aria-label="Toggle theme">
+                <svg id="moon-icon" class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path></svg>
+                <svg id="sun-icon" class="w-6 h-6 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.354 5.354l-.707-.707M5.354 5.354l-.707-.707m12.728 0l-.707.707M6.061 17.343l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+            </button>
+        </header>
+        
+        <div class="bg-blue-50 dark:bg-gray-800 border-2 border-blue-200 dark:border-blue-700 p-6 rounded-xl container-shadow mb-8">
+            <h2 class="text-xl font-semibold mb-4 text-blue-800 dark:text-blue-400">CSV/XLSX ফাইল আপলোড করুন (বাল্ক অ্যাড)</h2>
+            <p class="text-sm text-blue-600 dark:text-blue-300 mb-4">অনুগ্রহ করে ফাইলটিকে প্রথমে CSV ফরমেটে সেভ করে আপলোড করুন। ফাইলটির প্রথম রো-তে অবশ্যই কলাম হেডার থাকতে হবে।</p>
+            <form id="file-upload-form" class="flex flex-col sm:flex-row gap-4 items-center">
+                <input type="file" id="csv-file-input" accept=".csv, .xlsx" class="p-3 border border-blue-300 dark:border-gray-600 rounded-lg w-full sm:w-2/3 bg-white dark:bg-gray-700 dark:text-gray-100" required>
+                <button type="submit" id="upload-button" class="bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-lg w-full sm:w-1/3 transition duration-200 shadow-md flex items-center justify-center">
+                    <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+                    ফাইল থেকে ডেটা যোগ করুন
+                </button>
+            </form>
+        </div>
+
+
+        <div class="bg-white dark:bg-gray-800 p-6 rounded-xl container-shadow mb-8 border border-gray-200 dark:border-gray-700">
+            <h2 class="text-xl font-semibold mb-4 text-gray-700 dark:text-gray-100">নতুন লিংক যোগ করুন (ম্যানুয়াল)</h2>
+            <form id="add-link-form" class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <input type="text" id="client_name" name="client_name" placeholder="ক্লায়েন্ট নাম *" class="p-3 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700" required>
+                <input type="text" id="link_address" name="link_address" placeholder="লিংক অ্যাড্রেস *" class="p-3 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700" required>
+                <input type="text" id="link_id" name="link_id" placeholder="Link ID / SCR ID *" class="p-3 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700" required>
+
+                <input type="text" id="nttn_capacity" name="nttn_capacity" placeholder="NTTN ক্যাপাসিটি (Mbps) *" class="p-3 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700" required>
+                <input type="text" id="billing_capacity" name="billing_capacity" placeholder="বিলিং ক্যাপাসিটি (Mbps)" class="p-3 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700">
+                <input type="date" id="effective_billing_date" name="effective_billing_date" placeholder="কার্যকর বিলিং তারিখ" class="p-3 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700">
+
+                <input type="text" id="nttn_provider" name="nttn_provider" placeholder="NTTN Provider" class="p-3 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700">
+                <input type="text" id="link_type" name="link_type" placeholder="Link Type" class="p-3 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700">
+                <input type="text" id="vlan" name="vlan" placeholder="VLAN" class="p-3 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700">
+
+                <input type="text" id="from_agg" name="from_agg" placeholder="From AGG" class="p-3 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700">
+                <input type="text" id="business_partner" name="business_partner" placeholder="Bussiness Partner" class="p-3 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700">
+                <input type="text" id="shifting_link" name="shifting_link" placeholder="Shifting Link" class="p-3 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700">
+
+                <input type="date" id="upgrade_date_on" name="upgrade_date_on" placeholder="Upgrade Date On" class="p-3 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700">
+                <input type="text" id="downgrade" name="downgrade" placeholder="Downgrade (Y/N/Reason)" class="p-3 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700">
+                <input type="date" id="downgrade_date_on" name="downgrade_date_on" placeholder="Downgrade Date On" class="p-3 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700">
+                <input type="date" id="discontinue_date_on" name="discontinue_date_on" placeholder="Discontinue Date On" class="p-3 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700">
+
+                <textarea id="client_remarks" name="client_remarks" placeholder="Client Remarks" class="p-3 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700 md:col-span-3"></textarea>
+                <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-lg transition duration-200 shadow-md md:col-span-3">
+                    + লিংক সেভ করুন
+                </button>
+            </form>
+        </div>
+        
+        <div class="bg-white dark:bg-gray-800 p-6 rounded-xl container-shadow border border-gray-200 dark:border-gray-700">
+            <h2 class="text-xl font-semibold mb-4 text-gray-700 dark:text-gray-100">বর্তমান NTTN লিংকসমূহ</h2>
+            
+            <div class="bg-blue-50 dark:bg-gray-700 p-4 rounded-lg container-shadow mb-6 border border-blue-200 dark:border-blue-600">
+                <h3 class="text-lg font-semibold mb-3 text-blue-800 dark:text-blue-300">ডেটা অনুসন্ধান ও ফিল্টার করুন 🔍</h3>
+                
+                <div class="mb-4">
+                    <label for="global-search" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">গ্লোবাল সার্চ (ক্লায়েন্ট, ID, অ্যাড্রেস সহ যেকোনো টেক্সট)</label>
+                    <input type="text" id="global-search" placeholder="সার্চ করুন..." class="p-3 border border-gray-300 dark:border-gray-600 rounded-lg w-full dark:bg-gray-800 dark:text-gray-100 focus:ring-blue-500 focus:border-blue-500">
+                </div>
+
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                    <div>
+                        <label for="filter_link_type" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Link Type</label>
+                        <select id="filter_link_type" class="p-3 border border-gray-300 dark:border-gray-600 rounded-lg w-full dark:bg-gray-800 dark:text-gray-100 focus:ring-blue-500 focus:border-blue-500">
+                            <option value="">সকল Link Type</option>
+                        </select>
+                    </div>
+                    
+                    <div>
+                        <label for="filter_nttn_provider" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">NTTN Provider</label>
+                        <select id="filter_nttn_provider" class="p-3 border border-gray-300 dark:border-gray-600 rounded-lg w-full dark:bg-gray-800 dark:text-gray-100 focus:ring-blue-500 focus:border-blue-500">
+                            <option value="">সকল Provider</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label for="filter_from_agg" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">From AGG</label>
+                        <select id="filter_from_agg" class="p-3 border border-gray-300 dark:border-gray-600 rounded-lg w-full dark:bg-gray-800 dark:text-gray-100 focus:ring-blue-500 focus:border-blue-500">
+                            <option value="">সকল AGG</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+            <div id="no-data-message" class="hidden text-center py-10 text-gray-500 dark:text-gray-400">
+                <p class="text-lg">এখনও কোনো ডেটা যোগ করা হয়নি বা আপনার সার্চ/ফিল্টারে কোনো ফলাফল নেই।</p>
+            </div>
+            
+            <div class="data-table-container">
+                <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+                    <thead class="bg-gray-50 dark:bg-gray-700 sticky top-0">
+                        <tr>
+                            <th class="px-3 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider sticky-col sticky-left bg-gray-50 dark:bg-gray-700">ক্লায়েন্ট / লিংক ID</th>
+                            
+                            <th class="px-3 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">AGG / Partner</th>
+                            <th class="px-3 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">NTTN Provider / Type</th>
+                            <th class="px-3 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">VLAN</th>
+                            <th class="px-3 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Capacity (NTTN/Billing)</th>
+                            <th class="px-3 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Billing Date</th>
+                            <th class="px-3 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Upgrade Date</th>
+                            <th class="px-3 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Downgrade</th>
+                            <th class="px-3 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Downgrade Date</th>
+                            <th class="px-3 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Discontinue Date</th>
+                            <th class="px-3 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Shifting Link</th>
+                            <th class="px-3 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Remarks</th>
+                            
+                            <th class="px-3 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider sticky-col sticky-right bg-gray-50 dark:bg-gray-700">অ্যাকশন</th>
+                        </tr>
+                    </thead>
+                    <tbody id="link-data-body" class="bg-white divide-y divide-gray-200 dark:bg-gray-800 dark:divide-gray-700">
+                        </tbody>
+                </table>
+            </div>
+        </div>
+
+    </div>
+
+    <div id="edit-modal" class="fixed inset-0 modal-backdrop hidden items-center justify-center z-50">
+        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-2xl p-6 w-11/12 max-w-2xl transform transition-all duration-300 border border-gray-200 dark:border-gray-700">
+            <div class="flex justify-between items-center border-b pb-3 mb-4 border-gray-200 dark:border-gray-700">
+                <h3 class="text-xl font-bold text-gray-800 dark:text-gray-100">লিংক সম্পাদনা করুন</h3>
+                <button onclick="window.closeModal()" class="text-gray-400 hover:text-gray-600 transition dark:hover:text-gray-300">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+            <form id="edit-link-form" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <input type="hidden" id="edit_doc_id" name="doc_id">
+                
+                <input type="text" id="edit_client_name" name="client_name" placeholder="ক্লায়েন্ট নাম *" class="p-3 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700" required>
+                <input type="text" id="edit_link_address" name="link_address" placeholder="লিংক অ্যাড্রেস *" class="p-3 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700" required>
+                
+                <input type="text" id="edit_link_id" name="link_id" placeholder="Link ID / SCR ID *" class="p-3 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700" required>
+                <input type="text" id="edit_from_agg" name="from_agg" placeholder="From AGG" class="p-3 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700">
+                
+                <input type="text" id="edit_nttn_provider" name="nttn_provider" placeholder="NTTN Provider" class="p-3 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700">
+                <input type="text" id="edit_link_type" name="link_type" placeholder="Link Type" class="p-3 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700">
+                <input type="text" id="edit_vlan" name="vlan" placeholder="VLAN" class="p-3 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700">
+                <input type="text" id="edit_business_partner" name="business_partner" placeholder="Bussiness Partner" class="p-3 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700">
+
+
+                <input type="text" id="edit_nttn_capacity" name="nttn_capacity" placeholder="NTTN ক্যাপাসিটি (Mbps) *" class="p-3 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700" required>
+                <input type="text" id="edit_billing_capacity" name="billing_capacity" placeholder="বিলিং ক্যাপাসিটি (Mbps)" class="p-3 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700">
+
+                <input type="date" id="edit_effective_billing_date" name="effective_billing_date" placeholder="কার্যকর বিলিং তারিখ" class="p-3 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700">
+                <input type="date" id="edit_upgrade_date_on" name="upgrade_date_on" placeholder="Upgrade Date On" class="p-3 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700">
+
+                <input type="text" id="edit_downgrade" name="downgrade" placeholder="Downgrade (Y/N/Reason)" class="p-3 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700">
+                <input type="date" id="edit_downgrade_date_on" name="downgrade_date_on" placeholder="Downgrade Date On" class="p-3 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700">
+                <input type="date" id="edit_discontinue_date_on" name="discontinue_date_on" placeholder="Discontinue Date On" class="p-3 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700">
+                <input type="text" id="edit_shifting_link" name="shifting_link" placeholder="Shifting Link" class="p-3 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700">
+
+                <textarea id="edit_client_remarks" name="client_remarks" placeholder="Client Remarks" class="p-3 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700 md:col-span-2"></textarea>
+                
+                <div class="md:col-span-2 flex justify-end gap-3 mt-4">
+                    <button type="button" onclick="window.closeModal()" class="px-4 py-2 bg-gray-200 text-gray-700 font-semibold rounded-lg hover:bg-gray-300 transition duration-200 dark:bg-gray-600 dark:text-gray-200 dark:hover:bg-gray-500">
+                        বাতিল করুন
+                    </button>
+                    <button type="submit" class="px-4 py-2 bg-green-600 text-white font-semibold rounded-lg hover:bg-green-700 transition duration-200 shadow-md">
+                        পরিবর্তন সেভ করুন
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="toast-container fixed top-4 right-4 z-50 space-y-2"></div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, collection, onSnapshot, setDoc, updateDoc, deleteDoc, serverTimestamp, query, getDocs, runTransaction, writeBatch } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        
+        // ফায়ারবেস লগিং চালু (ডিবাগিং এর জন্য)
+        // setLogLevel('Debug'); 
+
+        // গ্লোবাল ভেরিয়েবল সেটআপ
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        let db, auth, userId;
+        const COLLECTION_PATH = 'nttn_links';
+        let currentLinkData = []; // সমস্ত লিংক ডেটা এখানে ক্যাশ করা থাকবে
+
+        // CSV কলামের নামগুলি যা Firestore ফিল্ডে ম্যাপ করা হবে (সমস্ত কলাম যুক্ত করা হয়েছে)
+        const FIELD_MAPPING = {
+            'SL NO': 'sl_no',
+            'Client Name': 'client_name',
+            'Link Address': 'link_address',
+            'From AGG': 'from_agg',
+            'Link ID / SCR ID': 'link_id',
+            'NTTN Provider': 'nttn_provider',
+            'Link Type': 'link_type',
+            'VLAN': 'vlan',
+            'NTTN Capacity': 'nttn_capacity',
+            'Upgrade Date On': 'upgrade_date_on',
+            'Downgrade': 'downgrade',
+            'Downgrade Date On': 'downgrade_date_on',
+            'Discontinue Date On': 'discontinue_date_on',
+            'Billing Capacity': 'billing_capacity',
+            'Effective Billing Date': 'effective_billing_date',
+            'Shifting Link': 'shifting_link',
+            'Client Remarks': 'client_remarks',
+            'Bussiness Partner': 'business_partner',
+        };
+        
+        // প্রতিনিধি ডেটা (যদি ডেটাবেস খালি থাকে তবে CSV ডেটা হিসেবে লোড করা হবে)
+        const initialData = [
+            { client_name: 'Singair Colo.E Link 1', link_address: 'TO: Manikganj JE13481', from_agg: 'Singir Colo', link_id: '118576', nttn_capacity: '10000', billing_capacity: '10000', effective_billing_date: '2024-05-02', client_remarks: 'প্রথম এন্ট্রি', nttn_provider: 'FibrCell', link_type: 'Fiber', vlan: '101', business_partner: 'X-Telecom', upgrade_date_on: '', downgrade: '', downgrade_date_on: '', discontinue_date_on: '', shifting_link: '' },
+            { client_name: 'FHL Savar Link 2', link_address: 'TO: Dori Rajnagar, Jamirta', from_agg: 'Layer3 (SK Traders)', link_id: '130641', nttn_capacity: '40000', billing_capacity: '40000', effective_billing_date: '2025-02-24', client_remarks: 'আপগ্রেড লিংক', nttn_provider: 'Summit', link_type: 'Radio', vlan: '102', business_partner: 'Y-Networks', upgrade_date_on: '', downgrade: '', downgrade_date_on: '', discontinue_date_on: '', shifting_link: '' },
+            { client_name: 'Rohoman Suparmarkent, Manikganj', link_address: 'Rohoman Suparmarkent', from_agg: 'Manikganj', link_id: '139301', nttn_capacity: '40000', billing_capacity: '40000', effective_billing_date: '2025-09-16', client_remarks: 'F@H Siddi Bhaiya upgrade agg 40G', nttn_provider: 'FibrCell', link_type: 'Fiber', vlan: '103', business_partner: '', upgrade_date_on: '2025-09-16', downgrade: 'N', downgrade_date_on: '', discontinue_date_on: '', shifting_link: 'Y' },
+        ];
+        
+        /**
+         * ফায়ারবেস ইনিশিয়ালাইজ করে এবং ডেটাবেস লিসেনার সেটআপ করে।
+         */
+        async function initFirebaseAndLoadData() {
+            if (!firebaseConfig) {
+                console.error("Firebase Configuration is missing.");
+                document.getElementById('loading-spinner').style.display = 'none';
+                return;
+            }
+
+            try {
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                
+                // অথেন্টিকেশন
+                if (initialAuthToken) {
+                    await signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                userId = auth.currentUser?.uid || crypto.randomUUID();
+                
+                // ইনিশিয়াল ডেটা লোড নিশ্চিত করা
+                await ensureInitialDataLoaded();
+
+                // রিয়েল-টাইম ডেটা লিসেনার সেটআপ
+                setupRealtimeListener();
+
+            } catch (error) {
+                console.error("Firebase initialization or authentication failed:", error);
+                document.getElementById('loading-spinner').style.display = 'none';
+                alertMessage(`ফায়ারবেস ত্রুটি: ${error.message}`, 'error'); 
+            }
+        }
+        
+        /**
+         * ডেটাবেসে কোনো ডেটা না থাকলে, ইনিশিয়াল ডেটা যোগ করে।
+         */
+        async function ensureInitialDataLoaded() {
+            const dataCollectionRef = collection(db, 'artifacts', appId, 'users', userId, COLLECTION_PATH);
+            const q = query(dataCollectionRef);
+            
+            // একটি ছোট লেনদেন ব্যবহার করে ডেটাবেস চেক করা
+            try {
+                await runTransaction(db, async (transaction) => {
+                    const snapshot = await getDocs(q);
+                    
+                    if (snapshot.empty) {
+                        console.log("Database is empty. Loading initial NTTN link data.");
+                        
+                        initialData.forEach((data) => {
+                            const newDocRef = doc(dataCollectionRef);
+                            transaction.set(newDocRef, {
+                                ...data,
+                                createdAt: serverTimestamp() 
+                            });
+                        });
+                        alertMessage('প্রাথমিক CSV ডেটা সফলভাবে লোড হয়েছে।');
+                    } else {
+                        console.log("Database already contains data.");
+                    }
+                });
+            } catch (error) {
+                console.error("Initial data load transaction failed:", error);
+            }
+        }
+
+
+        /**
+         * Firestore থেকে রিয়েল-টাইম ডেটা শুনতে শুরু করে।
+         */
+        function setupRealtimeListener() {
+            const dataCollectionRef = collection(db, 'artifacts', appId, 'users', userId, COLLECTION_PATH);
+            
+            // onSnapshot দিয়ে রিয়েল-টাইম লিসেনার সেটআপ
+            onSnapshot(dataCollectionRef, (snapshot) => {
+                const links = [];
+                snapshot.forEach((doc) => {
+                    links.push({ id: doc.id, ...doc.data() });
+                });
+                
+                // ডেটা ক্যাশ করা এবং ফিল্টার প্রয়োগ করে রেন্ডার করা
+                currentLinkData = links; 
+                populateFilterOptions(links); // ফিল্টার অপশন পপুলেট করা
+                applyFiltersAndRender(); // ফিল্টার ও সার্চ প্রয়োগ করে রেন্ডার করা
+                
+                // লোডিং স্পিনার বন্ধ করা
+                document.getElementById('loading-spinner').style.display = 'none'; 
+            }, (error) => {
+                console.error("Error listening to Firestore:", error);
+                document.getElementById('loading-spinner').style.display = 'none';
+                alertMessage(`ডেটা লোড করতে ত্রুটি: ${error.message}`, 'error');
+            });
+        }
+
+        /**
+         * ডেটাবেসে নতুন ডকুমেন্ট যোগ করে।
+         */
+        async function handleAddDocument(event) {
+            event.preventDefault();
+            
+            const form = event.target;
+            const linkData = {
+                client_name: form.client_name.value.trim(),
+                link_address: form.link_address.value.trim(),
+                from_agg: form.from_agg.value.trim(),
+                link_id: form.link_id.value.trim(),
+                nttn_capacity: form.nttn_capacity.value.trim(),
+                billing_capacity: form.billing_capacity.value.trim(),
+                effective_billing_date: form.effective_billing_date.value,
+                
+                // সমস্ত নতুন কলামের ডেটা সংগ্রহ করা হচ্ছে
+                nttn_provider: form.nttn_provider.value.trim(),
+                link_type: form.link_type.value.trim(),
+                vlan: form.vlan.value.trim(),
+                upgrade_date_on: form.upgrade_date_on.value,
+                downgrade: form.downgrade.value.trim(),
+                downgrade_date_on: form.downgrade_date_on.value,
+                discontinue_date_on: form.discontinue_date_on.value,
+                shifting_link: form.shifting_link.value.trim(),
+                client_remarks: form.client_remarks.value.trim(),
+                business_partner: form.business_partner.value.trim(),
+                
+                createdAt: serverTimestamp()
+            };
+            
+            // বাধ্যতামূলক ফিল্ড চেক
+            if (!linkData.client_name || !linkData.link_address || !linkData.link_id || !linkData.nttn_capacity) {
+                alertMessage('ক্লায়েন্ট নাম, লিংক অ্যাড্রেস, লিংক ID, এবং NTTN ক্যাপাসিটি আবশ্যক।', 'warning');
+                return;
+            }
+
+            try {
+                const dataCollectionRef = collection(db, 'artifacts', appId, 'users', userId, COLLECTION_PATH);
+                await setDoc(doc(dataCollectionRef), linkData); // একটি নতুন ডকুমেন্ট তৈরি
+                form.reset();
+                alertMessage('নতুন লিংক সফলভাবে যোগ করা হয়েছে!');
+            } catch (error) {
+                console.error("Error adding document: ", error);
+                alertMessage(`লিংক যোগ করতে ত্রুটি: ${error.message}`, 'error');
+            }
+        }
+
+        /**
+         * CSV ফাইল হ্যান্ডেল এবং পার্স করে ডেটাবেসে বাল্ক ইনসার্ট করে।
+         */
+        async function handleFileUpload(event) {
+            event.preventDefault();
+            
+            const fileInput = document.getElementById('csv-file-input');
+            const file = fileInput.files[0];
+
+            if (!file) {
+                alertMessage('আপলোড করার জন্য একটি CSV বা Excel ফাইল নির্বাচন করুন।', 'warning');
+                return;
+            }
+            
+            if (!db) {
+                alertMessage('ডেটাবেস এখনো ইনিশিয়ালাইজ হয়নি। অনুগ্রহ করে অপেক্ষা করুন।', 'error');
+                return;
+            }
+
+            if (file.name.endsWith('.xlsx') || file.name.endsWith('.xls')) {
+                alertMessage('XLSX বা XLS ফাইল সরাসরি লোড করা যাবে না। অনুগ্রহ করে ফাইলটিকে CSV (.csv) হিসেবে সেভ করে আপলোড করুন।', 'warning');
+                return;
+            }
+
+            document.getElementById('upload-button').textContent = 'ডেটা লোড হচ্ছে...';
+            document.getElementById('upload-button').disabled = true;
+
+            Papa.parse(file, {
+                header: true, // হেডার রো থেকে কলামের নাম ব্যবহার করা
+                skipEmptyLines: true,
+                dynamicTyping: true,
+                complete: async function(results) {
+                    const records = results.data;
+                    let validRecords = [];
+                    
+                    // ডেটা ম্যাপ এবং ভ্যালিডেশন
+                    records.forEach(record => {
+                        const newLink = {};
+                        let isValid = true;
+                        let missingFields = [];
+
+                        for (const csvKey in FIELD_MAPPING) {
+                            const firestoreKey = FIELD_MAPPING[csvKey];
+                            const value = record[csvKey] ? String(record[csvKey]).trim() : '';
+                            
+                            // বাধ্যতামূলক ফিল্ড চেক
+                            if (['client_name', 'link_address', 'link_id', 'nttn_capacity'].includes(firestoreKey) && !value) {
+                                isValid = false;
+                                missingFields.push(csvKey);
+                            }
+
+                            if (value) {
+                                newLink[firestoreKey] = value;
+                            }
+                        }
+
+                        if (isValid && Object.keys(newLink).length > 3) {
+                            newLink.createdAt = serverTimestamp();
+                            validRecords.push(newLink);
+                        } else if (missingFields.length > 0) {
+                            console.warn(`Skipped record due to missing mandatory fields: ${missingFields.join(', ')}`, record);
+                        }
+                    });
+
+                    if (validRecords.length === 0) {
+                        alertMessage('ফাইলে কোনো বৈধ ডেটা পাওয়া যায়নি বা হেডার কলামগুলি ভুল।', 'error');
+                        document.getElementById('upload-button').textContent = 'ফাইল থেকে ডেটা যোগ করুন';
+                        document.getElementById('upload-button').disabled = false;
+                        return;
+                    }
+                    
+                    // Firestore এ বাল্ক ইনসার্ট (Batch Write)
+                    const dataCollectionRef = collection(db, 'artifacts', appId, 'users', userId, COLLECTION_PATH);
+                    const batch = writeBatch(db);
+                    let batchCount = 0;
+                    let totalAdded = 0;
+
+                    validRecords.forEach((linkData) => {
+                        const docRef = doc(dataCollectionRef);
+                        batch.set(docRef, linkData);
+                        batchCount++;
+                        totalAdded++;
+
+                        // Firestore batch limit 500
+                        if (batchCount >= 499) {
+                            batch.commit(); // ব্যাচ কমিট করা
+                            batch = writeBatch(db); // নতুন ব্যাচ শুরু করা
+                            batchCount = 0;
+                        }
+                    });
+                    
+                    // শেষ ব্যাচ কমিট করা
+                    await batch.commit();
+
+                    alertMessage(`${totalAdded} টি নতুন লিংক সফলভাবে ডেটাবেসে যোগ করা হয়েছে!`);
+                    document.getElementById('upload-button').textContent = 'ফাইল থেকে ডেটা যোগ করুন';
+                    document.getElementById('upload-button').disabled = false;
+                    fileInput.value = ''; // ফাইল ইনপুট রিসেট করা
+                },
+                error: function(error) {
+                    alertMessage(`ফাইল পার্সিং-এ ত্রুটি: ${error.message}`, 'error');
+                    document.getElementById('upload-button').textContent = 'ফাইল থেকে ডেটা যোগ করুন';
+                    document.getElementById('upload-button').disabled = false;
+                }
+            });
+        }
+
+        /**
+         * এডিট মোডাল প্রদর্শন করে এবং ডেটা দিয়ে ফর্ম পূরণ করে।
+         */
+        window.handleEditClick = function(link) {
+            document.getElementById('edit_doc_id').value = link.id;
+            document.getElementById('edit-modal').classList.remove('hidden');
+            document.getElementById('edit-modal').style.display = 'flex';
+            
+            // ফর্ম পূরণ করা (সমস্ত কলাম)
+            document.getElementById('edit_client_name').value = link.client_name || '';
+            document.getElementById('edit_link_address').value = link.link_address || '';
+            document.getElementById('edit_from_agg').value = link.from_agg || '';
+            document.getElementById('edit_link_id').value = link.link_id || '';
+            
+            document.getElementById('edit_nttn_provider').value = link.nttn_provider || '';
+            document.getElementById('edit_link_type').value = link.link_type || '';
+            document.getElementById('edit_vlan').value = link.vlan || '';
+            
+            document.getElementById('edit_nttn_capacity').value = link.nttn_capacity || '';
+            document.getElementById('edit_billing_capacity').value = link.billing_capacity || '';
+            
+            document.getElementById('edit_effective_billing_date').value = link.effective_billing_date || '';
+            document.getElementById('edit_upgrade_date_on').value = link.upgrade_date_on || '';
+            
+            document.getElementById('edit_downgrade').value = link.downgrade || '';
+            document.getElementById('edit_downgrade_date_on').value = link.downgrade_date_on || '';
+            document.getElementById('edit_discontinue_date_on').value = link.discontinue_date_on || '';
+            document.getElementById('edit_shifting_link').value = link.shifting_link || '';
+
+            document.getElementById('edit_client_remarks').value = link.client_remarks || '';
+            document.getElementById('edit_business_partner').value = link.business_partner || '';
+        }
+
+        /**
+         * এডিট মোডাল বন্ধ করে।
+         */
+        window.closeModal = function() {
+            document.getElementById('edit-modal').classList.add('hidden');
+            document.getElementById('edit-modal').style.display = 'none';
+        }
+
+        /**
+         * ডেটাবেসে ডকুমেন্ট আপডেট করে।
+         */
+        async function handleUpdateDocument(event) {
+            event.preventDefault();
+
+            const form = event.target;
+            const docId = form.doc_id.value;
+            
+            const updatedData = {
+                client_name: form.client_name.value.trim(),
+                link_address: form.link_address.value.trim(),
+                from_agg: form.from_agg.value.trim(),
+                link_id: form.link_id.value.trim(),
+                nttn_capacity: form.nttn_capacity.value.trim(),
+                billing_capacity: form.billing_capacity.value.trim(),
+                effective_billing_date: form.effective_billing_date.value,
+
+                // সমস্ত নতুন কলামের ডেটা সংগ্রহ করা হচ্ছে
+                nttn_provider: form.nttn_provider.value.trim(),
+                link_type: form.link_type.value.trim(),
+                vlan: form.vlan.value.trim(),
+                upgrade_date_on: form.upgrade_date_on.value,
+                downgrade: form.downgrade.value.trim(),
+                downgrade_date_on: form.downgrade_date_on.value,
+                discontinue_date_on: form.discontinue_date_on.value,
+                shifting_link: form.shifting_link.value.trim(),
+                client_remarks: form.client_remarks.value.trim(),
+                business_partner: form.business_partner.value.trim(),
+            };
+
+            // বাধ্যতামূলক ফিল্ড চেক
+            if (!updatedData.client_name || !updatedData.link_address || !updatedData.link_id || !updatedData.nttn_capacity) {
+                alertMessage('ক্লায়েন্ট নাম, লিংক অ্যাড্রেস, লিংক ID, এবং NTTN ক্যাপাসিটি আবশ্যক।', 'warning');
+                return;
+            }
+
+            try {
+                const docRef = doc(db, 'artifacts', appId, 'users', userId, COLLECTION_PATH, docId);
+                await updateDoc(docRef, updatedData);
+                window.closeModal();
+                alertMessage(`${updatedData.client_name} - এর লিংক সফলভাবে আপডেট করা হয়েছে!`);
+            } catch (error) {
+                console.error("Error updating document: ", error);
+                alertMessage(`লিংক আপডেট করতে ত্রুটি: ${error.message}`, 'error');
+            }
+        }
+        
+        /**
+         * ডেটাবেস থেকে একটি ডকুমেন্ট মুছে ফেলে।
+         */
+        window.handleDeleteDocument = async function(docId, clientName) {
+            // নিশ্চিতকরণের জন্য কাস্টম মোডাল ব্যবহার করুন (alert/confirm ব্যবহার করা যাবে না)
+            if (!window.confirm(`আপনি কি নিশ্চিত যে আপনি ${clientName} - এর লিংকটি মুছে ফেলতে চান?`)) {
+                return;
+            }
+
+            try {
+                const docRef = doc(db, 'artifacts', appId, 'users', userId, COLLECTION_PATH, docId);
+                await deleteDoc(docRef);
+                alertMessage(`${clientName} - এর লিংক সফলভাবে মুছে ফেলা হয়েছে।`);
+            } catch (error) {
+                console.error("Error deleting document: ", error);
+                alertMessage(`লিংক মুছে ফেলতে ত্রুটি: ${error.message}`, 'error');
+            }
+        }
+
+        // --- নতুন সার্চ এবং ফিল্টার লজিক ---
+
+        /**
+         * প্রাপ্ত ডেটার উপর ভিত্তি করে ফিল্টার অপশনগুলো পপুলেট করে।
+         */
+        function populateFilterOptions(links) {
+            const linkTypes = new Set();
+            const providers = new Set();
+            const aggs = new Set();
+
+            links.forEach(link => {
+                if (link.link_type) linkTypes.add(link.link_type);
+                if (link.nttn_provider) providers.add(link.nttn_provider);
+                if (link.from_agg) aggs.add(link.from_agg);
+            });
+
+            const populateDropdown = (selectId, dataSet, label) => {
+                const select = document.getElementById(selectId);
+                select.innerHTML = `<option value="">সকল ${label}</option>`;
+                
+                Array.from(dataSet).sort().forEach(item => {
+                    const option = document.createElement('option');
+                    option.value = item;
+                    option.textContent = item;
+                    select.appendChild(option);
+                });
+            };
+
+            populateDropdown('filter_link_type', linkTypes, 'Link Type');
+            populateDropdown('filter_nttn_provider', providers, 'Provider');
+            populateDropdown('filter_from_agg', aggs, 'AGG');
+        }
+
+        /**
+         * ফিল্টার এবং সার্চ মান প্রয়োগ করে ডেটাবেস থেকে ফিল্টার করে টেবিল রেন্ডার করে।
+         */
+        function applyFiltersAndRender() {
+            const searchTerm = document.getElementById('global-search')?.value.toLowerCase().trim() || '';
+            const filterLinkType = document.getElementById('filter_link_type')?.value || '';
+            const filterProvider = document.getElementById('filter_nttn_provider')?.value || '';
+            const filterAgg = document.getElementById('filter_from_agg')?.value || '';
+
+            const filteredData = currentLinkData.filter(link => {
+                // 1. গ্লোবাল সার্চ ফিল্টার (Client Name, Link ID, Link Address)
+                const matchSearch = searchTerm === '' ||
+                                    (link.client_name && link.client_name.toLowerCase().includes(searchTerm)) ||
+                                    (link.link_id && link.link_id.toLowerCase().includes(searchTerm)) ||
+                                    (link.link_address && link.link_address.toLowerCase().includes(searchTerm));
+                
+                // 2. Link Type ফিল্টার
+                const matchLinkType = filterLinkType === '' || link.link_type === filterLinkType;
+                
+                // 3. NTTN Provider ফিল্টার
+                const matchProvider = filterProvider === '' || link.nttn_provider === filterProvider;
+                
+                // 4. From AGG ফিল্টার
+                const matchAgg = filterAgg === '' || link.from_agg === filterAgg;
+                
+                return matchSearch && matchLinkType && matchProvider && matchAgg;
+            });
+
+            renderTable(filteredData);
+        }
+
+
+        /**
+         * প্রাপ্ত ডেটা দিয়ে HTML টেবিল রেন্ডার করে।
+         */
+        function renderTable(links) {
+            const tbody = document.getElementById('link-data-body');
+            const noDataMessage = document.getElementById('no-data-message');
+            tbody.innerHTML = '';
+            
+            if (links.length === 0) {
+                noDataMessage.classList.remove('hidden');
+                return;
+            }
+            
+            noDataMessage.classList.add('hidden');
+
+            links.forEach(link => {
+                const tr = document.createElement('tr');
+                tr.className = 'hover:bg-blue-50 dark:hover:bg-gray-700 transition duration-150';
+                
+                // সমস্ত ডেট ফর্মেট করা
+                const formatDate = (dateStr) => {
+                    if (!dateStr) return '-';
+                    try {
+                        const parts = dateStr.split('-');
+                        if (parts.length === 3) {
+                            return `${parts[2]}/${parts[1]}/${parts[0]}`;
+                        }
+                    } catch (e) {
+                        return dateStr;
+                    }
+                    return dateStr;
+                };
+
+                const effectiveBillingDate = formatDate(link.effective_billing_date);
+                const upgradeDate = formatDate(link.upgrade_date_on);
+                const downgradeDate = formatDate(link.downgrade_date_on);
+                const discontinueDate = formatDate(link.discontinue_date_on);
+                
+                // JSON স্ট্রিং এ ডাবল কোট (") সমস্যা এড়াতে &quot; ব্যবহার
+                const linkJsonString = JSON.stringify(link).replace(/"/g, '&quot;');
+
+
+                tr.innerHTML = `
+                    <td class="px-3 py-3 whitespace-normal font-medium text-gray-900 dark:text-gray-100 sticky-col sticky-left bg-white dark:bg-gray-800">
+                        ${link.client_name || '-'}
+                        <div class="text-xs text-gray-500 dark:text-gray-400">Link ID: ${link.link_id || '-'}</div>
+                        <div class="text-xs text-blue-500 dark:text-blue-300 break-words max-w-xs">${link.link_address || '-'}</div>
+                    </td>
+                    
+                    <td class="px-3 py-3 whitespace-nowrap text-sm text-gray-500 dark:text-gray-300">
+                        <span class="font-medium text-gray-700 dark:text-gray-200">${link.from_agg || '-'}</span>
+                        <div class="text-xs text-gray-400 dark:text-gray-500">${link.business_partner || '-'}</div>
+                    </td>
+                    <td class="px-3 py-3 whitespace-nowrap text-sm text-gray-500 dark:text-gray-300">
+                        <span class="font-medium text-gray-700 dark:text-gray-200">${link.nttn_provider || '-'}</span> / ${link.link_type || '-'}
+                    </td>
+                    <td class="px-3 py-3 whitespace-nowrap text-sm text-blue-500 dark:text-blue-400 font-mono">${link.vlan || '-'}</td>
+                    <td class="px-3 py-3 whitespace-nowrap text-sm text-gray-500 dark:text-gray-300">
+                        <span class="font-semibold text-gray-700 dark:text-gray-200">${link.nttn_capacity || '-'}</span> / ${link.billing_capacity || '-'}
+                    </td>
+                    <td class="px-3 py-3 whitespace-nowrap text-sm text-gray-500 dark:text-gray-300">${effectiveBillingDate}</td>
+                    <td class="px-3 py-3 whitespace-nowrap text-sm text-green-600 dark:text-green-400">${upgradeDate}</td>
+                    <td class="px-3 py-3 whitespace-nowrap text-sm text-gray-500 dark:text-gray-300">${link.downgrade || '-'}</td>
+                    <td class="px-3 py-3 whitespace-nowrap text-sm text-yellow-600 dark:text-yellow-400">${downgradeDate}</td>
+                    <td class="px-3 py-3 whitespace-nowrap text-sm text-red-500 dark:text-red-400">${discontinueDate}</td>
+                    <td class="px-3 py-3 whitespace-nowrap text-sm text-gray-500 dark:text-gray-300">${link.shifting_link || '-'}</td>
+                    <td class="px-3 py-3 text-sm text-gray-500 dark:text-gray-300 whitespace-normal max-w-xs">${link.client_remarks || '-'}</td>
+                    
+                    <td class="px-3 py-3 whitespace-nowrap text-right text-sm font-medium sticky-col sticky-right bg-white dark:bg-gray-800">
+                        <button onclick="window.handleEditClick(${linkJsonString})" 
+                                class="text-blue-600 hover:text-blue-900 dark:text-blue-400 dark:hover:text-blue-300 font-semibold p-1 rounded-md hover:bg-blue-100 dark:hover:bg-gray-700 transition duration-150 mr-2">
+                            সম্পাদনা
+                        </button>
+                        <button onclick="window.handleDeleteDocument('${link.id}', '${link.client_name.replace(/'/g, "\\'")}')" 
+                                class="text-red-600 hover:text-red-900 dark:text-red-400 dark:hover:text-red-300 font-semibold p-1 rounded-md hover:bg-red-100 dark:hover:bg-gray-700 transition duration-150">
+                            মুছুন
+                        </button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+        
+        // --- থিম টগল লজিক ---
+        function initializeTheme() {
+            const currentTheme = localStorage.getItem('theme') || 'light';
+            if (currentTheme === 'dark') {
+                document.documentElement.classList.add('dark');
+                document.getElementById('moon-icon').classList.add('hidden');
+                document.getElementById('sun-icon').classList.remove('hidden');
+            } else {
+                document.documentElement.classList.remove('dark');
+                document.getElementById('moon-icon').classList.remove('hidden');
+                document.getElementById('sun-icon').classList.add('hidden');
+            }
+        }
+
+        function toggleTheme() {
+            if (document.documentElement.classList.contains('dark')) {
+                document.documentElement.classList.remove('dark');
+                localStorage.setItem('theme', 'light');
+                document.getElementById('moon-icon').classList.remove('hidden');
+                document.getElementById('sun-icon').classList.add('hidden');
+            } else {
+                document.documentElement.classList.add('dark');
+                localStorage.setItem('theme', 'dark');
+                document.getElementById('moon-icon').classList.add('hidden');
+                document.getElementById('sun-icon').classList.remove('hidden');
+            }
+        }
+        
+        // --- সাধারণ মেসেজ ফাংশন (Toast) ---
+
+        /**
+         * স্ক্রিনে মেসেজ বা নোটিফিকেশন প্রদর্শন করে (alert/confirm এর বিকল্প)।
+         */
+        function alertMessage(message, type = 'success') {
+            console.log(`[Message: ${type.toUpperCase()}] ${message}`);
+            
+            const colorMap = {
+                'success': 'green',
+                'error': 'red',
+                'warning': 'yellow'
+            };
+            
+            const color = colorMap[type] || 'gray';
+
+            const toastContainer = document.querySelector('.toast-container') || (() => {
+                const div = document.createElement('div');
+                div.className = 'toast-container fixed top-4 right-4 z-50 space-y-2';
+                document.body.appendChild(div);
+                return div;
+            })();
+
+            const toast = document.createElement('div');
+            // থিম অনুযায়ী টোস্ট কালার
+            toast.className = `bg-${color}-600 dark:bg-${color}-500 text-white p-3 rounded-lg shadow-xl transition-opacity duration-300 ease-out`;
+            toast.textContent = message;
+            
+            toastContainer.appendChild(toast);
+
+            // ৩ সেকেন্ড পর মেসেজটি সরিয়ে ফেলা
+            setTimeout(() => {
+                toast.classList.add('opacity-0');
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        // ইনিশিয়ালাইজেশন ও ইভেন্ট লিসেনার সেটআপ
+        window.addEventListener('load', () => {
+            initializeTheme();
+            document.getElementById('theme-toggle').addEventListener('click', toggleTheme);
+            
+            if (firebaseConfig) {
+                initFirebaseAndLoadData();
+                document.getElementById('add-link-form').addEventListener('submit', handleAddDocument);
+                document.getElementById('file-upload-form').addEventListener('submit', handleFileUpload);
+                document.getElementById('edit-link-form').addEventListener('submit', handleUpdateDocument);
+            } else {
+                document.getElementById('loading-spinner').style.display = 'none';
+                alertMessage("ফায়ারবেস কনফিগারেশন নেই। ডেটা সংরক্ষণ করা যাবে না।", 'error');
+            }
+
+            // নতুন সার্চ এবং ফিল্টার লিসেনার
+            document.getElementById('global-search')?.addEventListener('input', applyFiltersAndRender);
+            document.getElementById('filter_link_type')?.addEventListener('change', applyFiltersAndRender);
+            document.getElementById('filter_nttn_provider')?.addEventListener('change', applyFiltersAndRender);
+            document.getElementById('filter_from_agg')?.addEventListener('change', applyFiltersAndRender);
+        });
+        
+    </script>
+</body>
+</html>
